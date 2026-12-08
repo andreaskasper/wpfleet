@@ -405,7 +405,14 @@ export async function handleRpc(d: Deps, acc: AccessInfo, msg: any): Promise<unk
       return ok({
         protocolVersion: pv,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'WP Fleet', version: '0.1.0' },
+        serverInfo: {
+          name: 'WP Fleet',
+          version: '0.1.0',
+          icons: [
+            { src: d.cfg.publicUrl + '/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] },
+            { src: d.cfg.publicUrl + '/icon-192.png', mimeType: 'image/png', sizes: ['192x192'] },
+          ],
+        },
         instructions: await instructions(d, acc),
       });
     }

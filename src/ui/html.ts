@@ -1,4 +1,4 @@
-/** Tiny server-side HTML helpers (no external resources, strict CSP). */
+/** Tiny server-side HTML helpers (no external resources, strict CSP; icons are served from the same origin). */
 
 export function esc(v: unknown): string {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -30,7 +30,7 @@ const CSS = `
 @media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b1f24;--fg:#e6e8eb;--muted:#9aa4af;--line:#2c333b;--accent:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card)}
-header b{font-size:17px}main{max-width:1000px;margin:0 auto;padding:20px 16px}
+header b{font-size:17px;display:flex;align-items:center;gap:8px}header b img{width:26px;height:26px}main{max-width:1000px;margin:0 auto;padding:20px 16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:0 0 18px}
 h1{font-size:20px;margin:0 0 12px}h2{font-size:16px;margin:0 0 12px}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -53,7 +53,7 @@ export function page(title: string, body: Raw, opts: { user?: string; csrf?: str
   const nav = opts.user
     ? h`<nav><span class="muted">${opts.user}</span> &nbsp; <form class="inline" method="post" action="/logout"><input type="hidden" name="csrf" value="${opts.csrf}"><button class="sec" type="submit">Log out</button></form></nav>`
     : h``;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} · WP Fleet</title><style>${CSS}</style></head><body><header><b>WP Fleet</b>${nav.html}</header><main>${body.html}</main></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(title)} · WP Fleet</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png"><link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${CSS}</style></head><body><header><b><img src="/icon-32.png" alt="">WP Fleet</b>${nav.html}</header><main>${body.html}</main></body></html>`;
 }
 
 export function message(text: string | null | undefined, kind: 'err' | 'okm' = 'err'): Raw {

@@ -26,11 +26,12 @@ import {
   SiteError, siteTools, startAuthorize,
 } from './sites.js';
 import { fmtTime, h, message, page, raw } from './ui/html.js';
+import { ICONS } from './ui/icons.js';
 
 type Env = { Variables: { session: SessionRow | null } };
 
 const CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; " +
+  "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; " +
   "form-action 'self' https: http://localhost:* http://127.0.0.1:*";
 
 const KB = 1024;
@@ -120,6 +121,20 @@ export function createApp(d: Deps): Hono<Env> {
   /* ---------------- discovery ---------------- */
 
   app.get('/healthz', (c) => c.json({ ok: true }));
+
+  // Logo / favicon (embedded, see scripts/build-icons.mjs). Claude and browsers pick these up from the origin.
+  const iconBytes = new Map<string, ArrayBuffer>();
+  for (const [path, { b64 }] of Object.entries(ICONS)) {
+    iconBytes.set(path, Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)).buffer);
+  }
+  for (const [path, { type }] of Object.entries(ICONS)) {
+    app.get(path, (c) => {
+      c.header('Content-Type', type);
+      c.header('Cache-Control', 'public, max-age=86400');
+      c.header('Access-Control-Allow-Origin', '*');
+      return c.body(iconBytes.get(path)!);
+    });
+  }
   app.get('/', (c) => c.redirect('/admin'));
 
   const prm = (c: Context<Env>) => {

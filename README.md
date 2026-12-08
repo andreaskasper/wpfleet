@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.png" alt="WP Fleet" width="200"></p>
+
 # WP Fleet
 
 One MCP connector for many WordPress sites running the
