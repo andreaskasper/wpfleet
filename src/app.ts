@@ -25,14 +25,16 @@ import {
   addSite, discoverAndRegister, finishAuthorize, getSite, listSites, refreshTools, removeSite, renameSite,
   SiteError, siteTools, startAuthorize,
 } from './sites.js';
-import { filterQuery, filterSites, labelCounts, labelsBySite, parseLabels, setLabels } from './labels.js';
+import { filterQuery, filterSites, labelsBySite, parseLabels, setLabels } from './labels.js';
 import { fmtTime, h, message, page, raw } from './ui/html.js';
 import { ICONS } from './ui/icons.js';
+import { ICON_ORIGIN, sitesCard } from './ui/sites.js';
 
 type Env = { Variables: { session: SessionRow | null } };
 
 const CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; " +
+  `default-src 'none'; style-src 'unsafe-inline' ${ICON_ORIGIN}; font-src ${ICON_ORIGIN}; ` +
+  "img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; " +
   "form-action 'self' https: http://localhost:* http://127.0.0.1:*";
 
 const KB = 1024;
@@ -467,50 +469,15 @@ export function createApp(d: Deps): Hono<Env> {
     const labels = await labelsBySite(d);
     const q = String(c.req.query('q') || '').trim().slice(0, 100);
     const label = String(c.req.query('label') || '').trim().slice(0, 100);
-    const keep = filterQuery(q, label);
     const sites = filterSites(all, labels, q, label);
     const conns = await listConnections(d);
     const f = await takeFlash(d, s);
     const flash = f && f.kind === 'ok' ? f.text : null;
     const ferr = f && f.kind === 'err' ? f.text : null;
-    const status = (st: string) =>
-      h`<span class="pill ${st === 'connected' ? 'ok' : st === 'needs_reconnect' || st === 'error' ? 'bad' : 'warn'}">${st.replace('_', ' ')}</span>`;
     const csrf = h`<input type="hidden" name="csrf" value="${s.csrf}">`;
     const body = h`
       ${message(ferr)}${message(flash, 'okm')}
-      <div class="card"><h1>Sites <span class="muted">${keep ? sites.length + ' of ' + all.length : all.length}</span></h1>
-        <form method="get" action="/admin" class="row">
-          ${label ? h`<input type="hidden" name="label" value="${label}">` : ''}
-          <label><span>Filter by name, address, label or status</span><input type="text" name="q" value="${q}" maxlength="100"></label>
-          <p style="margin:0 0 10px"><button type="submit">Filter</button> ${keep ? h`<a class="btn sec" href="/admin">Show all</a>` : ''}</p></form>
-        <p style="margin:0 0 12px;line-height:2">${labelCounts(labels).map(
-          (l) => h`<a class="pill ${l.label.toLowerCase() === label.toLowerCase() ? 'ok' : 'muted'}" style="text-decoration:none" href="/admin${l.label.toLowerCase() === label.toLowerCase() ? filterQuery(q, '') : filterQuery(q, l.label)}">${l.label} (${l.n})</a> `,
-        )}</p>
-        <table><tr><th>Site</th><th>Status</th><th>Access</th><th>Bridge</th><th>Tools</th><th></th></tr>
-        ${sites.map(
-          (x) => h`<tr><td><b>${x.name}</b><br><span class="muted">${x.id}</span><br><code>${x.base_url}</code>${x.last_error ? h`<br><span class="bad muted">${x.last_error}</span>` : ''}
-              ${labels.has(x.id) ? h`<br>${labels.get(x.id)!.map((l) => h`<a class="pill" style="text-decoration:none;color:var(--accent)" href="/admin${filterQuery('', l)}">${l}</a> `)}` : ''}
-              <details><summary class="muted" style="cursor:pointer">Edit name and labels</summary>
-              <form method="post" action="/admin/sites/${x.id}/edit${keep}" style="margin-top:6px">${csrf}
-                <label><span>Name</span><input type="text" name="name" value="${x.name}" maxlength="100" required></label>
-                <label><span>Labels, separated by commas (e.g. the customer)</span><input type="text" name="labels" value="${(labels.get(x.id) || []).join(', ')}" maxlength="420"></label>
-                <button class="sec" type="submit">Save</button></form></details></td>
-            <td>${status(x.status)}</td><td>${x.scope || '—'}</td><td>${x.bridge_version || '—'}</td><td>${siteTools(x).length || '—'}<br><span class="muted">${fmtTime(x.tools_at)}</span></td>
-            <td style="white-space:nowrap">
-              <form class="inline" method="post" action="/admin/sites/${x.id}/connect${keep}">${csrf}<button type="submit">${x.status === 'connected' ? 'Reconnect' : 'Connect'}</button></form>
-              <form class="inline" method="post" action="/admin/sites/${x.id}/refresh${keep}">${csrf}<button class="sec" type="submit">Refresh tools</button></form>
-              <form class="inline" method="post" action="/admin/sites/${x.id}/remove${keep}">${csrf}<button class="danger" type="submit">Remove</button></form></td></tr>`,
-        )}
-        </table>
-        ${sites.length ? '' : h`<p class="muted">${all.length ? 'No site matches this filter.' : 'No sites yet.'}</p>`}
-        <h2 style="margin-top:18px">Add a site</h2>
-        <form method="post" action="/admin/sites" class="row">${csrf}
-          <label><span>Site URL (goo1 Claude Bridge 1.6 or newer)</span><input type="url" name="url" placeholder="https://example.com" required></label>
-          <label><span>Name (optional)</span><input type="text" name="name" maxlength="100"></label>
-          <label><span>Labels (optional, separated by commas)</span><input type="text" name="labels" maxlength="420"></label>
-          <button type="submit">Add and connect</button></form>
-        <p class="muted">“Connect” opens the site's own approval page (log in to WordPress as an administrator and choose the access level). Removing a site here does not delete the connection on the site — disconnect “WP Fleet” there under Claude Bridge → Connector (OAuth).</p>
-      </div>
+      ${sitesCard({ all, sites, labels, q, label, csrf })}
       <div class="card"><h1>Connections</h1>
         <p class="muted">MCP clients connected to WP Fleet. Connector URL for Claude: <code>${d.cfg.publicUrl}/mcp</code></p>
         <table><tr><th>Client</th><th>Access</th><th>Sites</th><th>Connected</th><th></th></tr>
