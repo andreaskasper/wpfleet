@@ -44,6 +44,11 @@ CREATE TABLE IF NOT EXISTS sites (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS site_labels (
+  site_id TEXT NOT NULL,
+  label TEXT NOT NULL,
+  PRIMARY KEY (site_id, label)
+);
 CREATE TABLE IF NOT EXISTS site_auth (
   state_hash TEXT PRIMARY KEY,
   site_id TEXT NOT NULL,

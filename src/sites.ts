@@ -230,7 +230,12 @@ export async function discoverAndRegister(d: Deps, site: SiteRow): Promise<Regis
   if (!metaUrl) metaUrl = site.base_url + '/goo1-mcp-oauth/.well-known/oauth-protected-resource';
   if (!sameOrigin(d, metaUrl, base)) throw new SiteError('The site points to OAuth metadata on another origin.');
 
-  const prm = await getJson(d, metaUrl);
+  // Some hosts (GoDaddy Managed WordPress) block "/.well-known/" below a sub-path with a 403.
+  // The Bridge serves the same documents at the standard root locations (RFC 9728 / RFC 8414).
+  let prm = await getJson(d, metaUrl);
+  if (prm.status !== 200 || !prm.json?.resource) {
+    prm = await getJson(d, base.origin + '/.well-known/oauth-protected-resource' + new URL(candidates[0]).pathname);
+  }
   if (prm.status !== 200 || !prm.json?.resource || !Array.isArray(prm.json.authorization_servers)) {
     throw new SiteError('No goo1 Claude Bridge found (OAuth metadata missing). Is the plugin active and OAuth enabled?');
   }
@@ -238,7 +243,15 @@ export async function discoverAndRegister(d: Deps, site: SiteRow): Promise<Regis
   const issuer = String(prm.json.authorization_servers[0] || '');
   if (!sameOrigin(d, resource, base) || !sameOrigin(d, issuer, base)) throw new SiteError('The site names an MCP endpoint or issuer on another origin.');
 
-  const asm = await getJson(d, issuer.replace(/\/+$/, '') + '/.well-known/oauth-authorization-server');
+  const issuerUrl = issuer.replace(/\/+$/, '');
+  let asm = await getJson(d, issuerUrl + '/.well-known/oauth-authorization-server');
+  if (asm.status !== 200 || !asm.json?.authorization_endpoint) {
+    asm = await getJson(d, base.origin + '/.well-known/oauth-authorization-server' + new URL(issuerUrl).pathname.replace(/\/+$/, ''));
+    // At a root location the document must name the issuer we asked for (RFC 8414, section 3.3).
+    if (asm.json && String(asm.json.issuer || '').replace(/\/+$/, '') !== issuerUrl) {
+      throw new SiteError('The authorization server metadata names a different issuer.');
+    }
+  }
   const a = asm.json || {};
   if (asm.status !== 200 || !a.authorization_endpoint || !a.token_endpoint) throw new SiteError('The site has no usable authorization server metadata.');
   for (const k of ['authorization_endpoint', 'token_endpoint', 'registration_endpoint']) {
@@ -510,6 +523,10 @@ export async function removeSite(d: Deps, id: string): Promise<void> {
   await d.sql.run('DELETE FROM sites WHERE id = ?', [id]);
 }
 
-export async function renameSite(d: Deps, id: string, name: string): Promise<void> {
-  await d.sql.run('UPDATE sites SET name = ?, updated_at = ? WHERE id = ?', [name.slice(0, 100), now(), id]);
+export async function renameSite(d: Deps, id: string, name: string): Promise<SiteRow> {
+  const n = name.replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (!n) throw new SiteError('Please enter a name.');
+  if (!(await getSite(d, id))) throw new SiteError('Unknown site.');
+  await d.sql.run('UPDATE sites SET name = ?, updated_at = ? WHERE id = ?', [n, now(), id]);
+  return (await getSite(d, id))!;
 }
